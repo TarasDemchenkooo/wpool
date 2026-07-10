@@ -15,7 +15,7 @@ type workerDeps[In, Out any] struct {
 	ctx context.Context
 	timeout time.Duration
 
-	stats *poolStats
+	stats *PoolStats
 }
 
 func (w *workerDeps[In, Out]) run(wg *sync.WaitGroup) {
@@ -28,6 +28,12 @@ func (w *workerDeps[In, Out]) run(wg *sync.WaitGroup) {
 		case job, ok := <-w.jobs:
 			if !ok {
 				return
+			}
+
+			select {
+			case <-w.ctx.Done():
+				return
+			default:
 			}
 
 			w.stats.workerStarted()

@@ -9,12 +9,19 @@ type config struct {
 	timeout time.Duration
 }
 
-func defaultConfig() config {
-	return config{
-		workers: 1,
-		queueSize: 64,
-		resultsSize: 64,
-		timeout: 0,
+const (
+	defaultWorkers = 1
+	defaultQueueSize = 64
+	defaultResultsSize = 64
+	defaultTimeout = 0
+)
+
+func defaultConfig() *config {
+	return &config{
+		workers: defaultWorkers,
+		queueSize: defaultQueueSize,
+		resultsSize: defaultResultsSize,
+		timeout: defaultTimeout,
 	}
 }
 
@@ -23,7 +30,7 @@ type Option func(*config)
 func WithWorkersCount(count int) Option {
 	return func(c *config) {
 		if count <= 0 {
-			count = 1
+			count = defaultWorkers
 		}
 		c.workers = count
 	}
@@ -31,8 +38,8 @@ func WithWorkersCount(count int) Option {
 
 func WithQueueSize(size int) Option {
 	return func(c *config) {
-		if size < 0 {
-			size = 0
+		if size <= 0 {
+			size = defaultQueueSize
 		}
 		c.queueSize = size
 	}
@@ -41,7 +48,7 @@ func WithQueueSize(size int) Option {
 func WithResultsSize(size int) Option {
 	return func(c *config) {
 		if size < 0 {
-			size = 0
+			size = defaultResultsSize
 		}
 		c.resultsSize = size
 	}
@@ -49,6 +56,9 @@ func WithResultsSize(size int) Option {
 
 func WithTimeout(timeout time.Duration) Option {
 	return func(c *config) {
+		if timeout < 0 {
+			timeout = defaultTimeout
+		}
 		c.timeout = timeout
 	}
 }

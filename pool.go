@@ -27,7 +27,6 @@ type WorkerPool[In, Out any] interface {
 }
 
 type pool[In, Out any] struct {
-	task Task[In, Out]
 	jobs chan Job[In]
 	results chan Result[Out]
 
@@ -37,24 +36,23 @@ type pool[In, Out any] struct {
 	mu sync.RWMutex
 	stopped bool
 
-	stats *poolStats
+	stats *PoolStats
 }
 
 func New[In, Out any](task Task[In, Out], opts ...Option) WorkerPool[In, Out] {
 	cfg := defaultConfig()
 
 	for _, opt := range opts {
-		opt(&cfg)
+		opt(cfg)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 
 	p := &pool[In, Out]{
-		task: task,
 		jobs: make(chan Job[In], cfg.queueSize),
 		results: make(chan Result[Out], cfg.resultsSize),
 		cancel: cancel,
-		stats: &poolStats{},
+		stats: &PoolStats{},
 	}
 
 	wd := &workerDeps[In, Out]{
@@ -86,7 +84,6 @@ func (p *pool[In, Out]) Submit(job Job[In]) error {
 
 	select {
 	case p.jobs <- job:
-		p.stats.jobAdded()
 		return nil
 	default:
 		return ErrQueueFull
@@ -134,5 +131,7 @@ func (p *pool[In, Out]) ForceStop() {
 }
 
 func (p *pool[In, Out]) Stats() PoolStats {
-	return p.stats.snapshot()
+	stats := p.stats.snapshot()
+	stats.WaitingJobs = int64(len(p.jobs))
+	return stats
 }

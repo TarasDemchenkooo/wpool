@@ -13,53 +13,36 @@ type PoolStats struct {
 	DroppedResults int64
 }
 
-type poolStats struct {
-	totalWorkers atomic.Int64
-	activeWorkers atomic.Int64
-
-	completedJobs atomic.Int64
-	waitingJobs atomic.Int64
-	failedJobs atomic.Int64
-
-	droppedResults atomic.Int64
+func (s *PoolStats) setTotalWorkers(count int64) {
+	atomic.StoreInt64(&s.TotalWorkers, count)
 }
 
-func (s *poolStats) setTotalWorkers(count int64) {
-	s.totalWorkers.Store(count)
+func (s *PoolStats) workerStarted() {
+	atomic.AddInt64(&s.ActiveWorkers, 1)
 }
 
-func (s *poolStats) workerStarted() {
-	s.waitingJobs.Add(-1)
-	s.activeWorkers.Add(1)
+func (s *PoolStats) workerFinished() {
+	atomic.AddInt64(&s.ActiveWorkers, -1)
 }
 
-func (s *poolStats) workerFinished() {
-	s.activeWorkers.Add(-1)
+func (s *PoolStats) jobSucceeded() {
+	atomic.AddInt64(&s.CompletedJobs, 1)
 }
 
-func (s *poolStats) jobAdded() {
-	s.waitingJobs.Add(1)
+func (s *PoolStats) jobFailed() {
+	atomic.AddInt64(&s.FailedJobs, 1)
 }
 
-func (s *poolStats) jobSucceeded() {
-	s.completedJobs.Add(1)
+func (s *PoolStats) resultDropped() {
+	atomic.AddInt64(&s.DroppedResults, 1)
 }
 
-func (s *poolStats) jobFailed() {
-	s.failedJobs.Add(1)
-}
-
-func (s *poolStats) resultDropped() {
-	s.droppedResults.Add(1)
-}
-
-func (s *poolStats) snapshot() PoolStats {
+func (s *PoolStats) snapshot() PoolStats {
 	return PoolStats{
-		TotalWorkers: s.totalWorkers.Load(),
-		ActiveWorkers: s.activeWorkers.Load(),
-		CompletedJobs: s.completedJobs.Load(),
-		WaitingJobs: s.waitingJobs.Load(),
-		FailedJobs: s.failedJobs.Load(),
-		DroppedResults: s.droppedResults.Load(),
+		TotalWorkers: atomic.LoadInt64(&s.TotalWorkers),
+		ActiveWorkers: atomic.LoadInt64(&s.ActiveWorkers),
+		CompletedJobs: atomic.LoadInt64(&s.CompletedJobs),
+		FailedJobs: atomic.LoadInt64(&s.FailedJobs),
+		DroppedResults: atomic.LoadInt64(&s.DroppedResults),
 	}
 }
