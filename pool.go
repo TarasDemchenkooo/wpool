@@ -30,11 +30,13 @@ type pool[In, Out any] struct {
 	jobs chan Job[In]
 	results chan Result[Out]
 
+	ctx context.Context
 	cancel context.CancelFunc
 	wg sync.WaitGroup
 
 	mu sync.RWMutex
 	stopped bool
+	resultsClosed bool
 
 	stats *PoolStats
 }
@@ -51,6 +53,7 @@ func New[In, Out any](task Task[In, Out], opts ...Option) WorkerPool[In, Out] {
 	p := &pool[In, Out]{
 		jobs: make(chan Job[In], cfg.queueSize),
 		results: make(chan Result[Out], cfg.resultsSize),
+		ctx: ctx,
 		cancel: cancel,
 		stats: &PoolStats{},
 	}
@@ -96,24 +99,32 @@ func (p *pool[In, Out]) Results() <-chan Result[Out] {
 
 func (p *pool[In, Out]) Stop() {
 	p.mu.Lock()
-	wasStopped := p.stopped
-
 	if !p.stopped {
 		p.stopped = true
 		close(p.jobs)
 	}
 	p.mu.Unlock()
 
-	p.wg.Wait()
-	if !wasStopped {
-		close(p.results)
+	done := make(chan struct{})
+	go func() {
+		p.wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		p.mu.Lock()
+		if !p.resultsClosed {
+			p.resultsClosed = true
+			close(p.results)
+		}
+		p.mu.Unlock()
+	case <-p.ctx.Done():
 	}
 }
 
 func (p *pool[In, Out]) ForceStop() {
 	p.mu.Lock()
-	wasStopped := p.stopped
-
 	if !p.stopped {
 		p.stopped = true
 		close(p.jobs)
@@ -124,9 +135,12 @@ func (p *pool[In, Out]) ForceStop() {
 	go func() {
 		p.wg.Wait()
 
-		if !wasStopped {
+		p.mu.Lock()
+		if !p.resultsClosed {
+			p.resultsClosed = true
 			close(p.results)
 		}
+		p.mu.Unlock()
 	}()
 }
 
